@@ -9,8 +9,9 @@ from utils.dataUtils import getCategory
 
 
 class ControlNet_Depth():
-    def __init__(self, device="cuda", cache_dir="./models"):
+    def __init__(self, device="cuda", cache_dir=None, conditioning_scale=1.0):
         self.device = device
+        self.conditioning_scale = conditioning_scale
         self.cache_dir = cache_dir
         self._load_models()
     
@@ -52,7 +53,7 @@ class ControlNet_Depth():
         print("ControlNet Depth models loaded successfully!")
 
     # self.image = self.depth2Image.generate(self.depth, flag, size=self.cfg.generate_res)
-    def generate(self, img, flag, size, controlnet_conditioning_scale=1.0, 
+    def generate(self, img, flag, size, controlnet_conditioning_scale=None,
                  num_inference_steps=30, save_path=None):
         """
         Generate image from depth control image
@@ -67,7 +68,9 @@ class ControlNet_Depth():
         Returns:
             PIL.Image.Image - generated image
         """
-        category = getCategory(flag)
+        if controlnet_conditioning_scale is None:
+            controlnet_conditioning_scale = self.conditioning_scale
+        category = flag
         prompt = f"A photo of {category}, 3d model, high resolution,high quality,highly detailed,highly realistic,clean look,no shadow,"
         negative_prompt = 'longbody, lowres, bad anatomy, bad hands, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality'
 

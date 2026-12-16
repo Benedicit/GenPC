@@ -4,6 +4,7 @@ import argparse
 import numpy as np
 import torch
 import rembg
+import src
 from PIL import Image
 from torchvision.transforms import v2
 from pytorch_lightning import seed_everything
@@ -19,7 +20,7 @@ from src.utils.camera_util import (
     get_zero123plus_input_cameras,
     get_circular_camera_poses,
 )
-from src.utils.mesh_util import save_obj, save_obj_with_mtl, save_ply, save_glb
+from src.utils.mesh_util import save_obj, save_obj_with_mtl, save_glb
 from src.utils.infer_util import remove_background, resize_foreground, save_video
 
 
@@ -73,8 +74,10 @@ seed_everything(seed)
 ###############################################################################
 # Stage 0: Configuration.
 ###############################################################################
-config = OmegaConf.load('configs/instant-mesh-base.yaml')
-config_name = os.path.basename('configs/instant-mesh-base.yaml').replace('.yaml', '')
+INSTANTMESH_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(src.__file__)))
+CONFIG_PATH = os.path.join(INSTANTMESH_ROOT, 'configs/instant-mesh-base.yaml')
+config = OmegaConf.load(CONFIG_PATH)
+config_name = os.path.basename(CONFIG_PATH).replace('.yaml', '')
 model_config = config.model_config
 infer_config = config.infer_config
 IS_FLEXICUBES = True if config_name.startswith('instant-mesh') else False
@@ -82,7 +85,7 @@ device = 'cuda'
 # load diffusion model
 pipeline = DiffusionPipeline.from_pretrained(
     "sudo-ai/zero123plus-v1.2",
-    custom_pipeline='zero123plus',
+    custom_pipeline=os.path.join(INSTANTMESH_ROOT, 'zero123plus'),
     torch_dtype=torch.float16,
 )
 pipeline.scheduler = EulerAncestralDiscreteScheduler.from_config(
@@ -113,6 +116,7 @@ if IS_FLEXICUBES:
 model = model.eval()
 
 def instantmesh(cfg, flag, image):
+    seed_everything(seed)
     # make output directories
     output_path = f'{cfg.output_path}/{flag}/'
     image_path = os.path.join(output_path)

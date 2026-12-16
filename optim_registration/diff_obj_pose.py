@@ -636,7 +636,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     
     if args.glb_path is None:
-        args.glb_path = f"/root/shared-nvme/genpc_open/workspace/{args.flag}/{args.flag}_trellis_2.glb"
+        args.glb_path = f"./workspace/{args.flag}/{args.flag}_trellis_2.glb"
     if args.point_path is None:
-        args.point_path = f"/root/shared-nvme/genpc_open/workspace/{args.flag}/color_point.ply"
+        args.point_path = f"./workspace/{args.flag}/color_point.ply"
     main(args)

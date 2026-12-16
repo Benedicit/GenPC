@@ -72,4 +72,4 @@ def RMBG_pred(input_path, output_path=None):
     return output_path
 
 if __name__ == "__main__":
-    result_path = RMBG_pred("/home/engineai/code/genpc_open/workspace/01184/img.png")
+    result_path = RMBG_pred("./workspace/01184/img.png")

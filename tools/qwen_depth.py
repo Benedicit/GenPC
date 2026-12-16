@@ -140,12 +140,12 @@ if __name__ == "__main__":
     # 初始化模型
     qwen_depth = Qwen_depth(
         device,
-        transformer_path="/root/shared-nvme/genpc_open/models/nunchaku-qwen-image-edit-2509/svdq-int4_r128-qwen-image-edit-2509-lightningv2.0-8steps.safetensors",
-        pipeline_path="/root/shared-nvme/genpc_open/models/qwen-image-edit-2509",
+        transformer_path="./models/nunchaku-qwen-image-edit-2509/svdq-int4_r128-qwen-image-edit-2509-lightningv2.0-8steps.safetensors",
+        pipeline_path="./models/qwen-image-edit-2509",
     )
 
     # 生成图像
-    depth_path = "/root/shared-nvme/genpc_open/workspace/01184/depth.png"
+    depth_path = "./workspace/01184/depth.png"
     output_image = qwen_depth.generate(depth_path, flag="rubbish bin", size=1024)
 
     # 保存结果
