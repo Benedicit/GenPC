@@ -1,0 +1,50 @@
+# GenPC paper configuration (ControlNet + InstantMesh, no refinement)
+output_path: 'workspace_paper'
+data_path: 'data'
+flags: ['01184', '05117', '05452', '06127', '06145', '06188', '06830', '07136', '07306', '09639']
+metric_points: 16384
+seed: 42
+save: True
+dataset: "redwood"
+device: "cuda"
+
+# Depth Prompting
+coords_scale: 0.5
+distance: 1.6
+fovy: 49.1
+point_size: 1
+mask_pixel_rate: 3
+downsample_num: 10000
+removal_radius: 10000
+camera_distribution: fibonacci_sphere
+cam_res: 256
+view_num: 2048
+camera_base: 'kaolin'
+
+# inpaint
+res: 256
+edge_point_size: 2
+generate_res: 1024
+
+# crop and rescale
+rescale: True
+padding: 0.15
+mask_ratio_thresh: 0.82
+
+inpainter: 'cv2'
+rembg_model: 'rembg' # RMBG (briaai/RMBG-2.0) is gated on HuggingFace, rembg u2net is the fallback
+control_model: "controlnet"
+controlnet_conditioning_scale: 0.99
+generative_model: "instantmesh"
+instantmesh_root: '../InstantMesh'
+
+# Scale Adapter
+registration: 'paper' # ['paper', 'released']
+scale_candidates: [0.8, 0.9, 1.0, 1.1, 1.2]
+alpha_xyz: 1.0
+beta_rgb: 1.0
+cd_inv_weight: 0.5
+search_voxel_size: 0.03
+adjacency_threshold: 0.0001
+denoise_partial: True
+search_axis_aligned_rotations: True

@@ -44,7 +44,10 @@ class DepthPrompting:
         if self.cfg.control_model == "controlnet":
             from tools.controlnet_depth import ControlNet_Depth
 
-            self.depth2Image = ControlNet_Depth(self.device)
+            self.depth2Image = ControlNet_Depth(
+                self.device,
+                conditioning_scale=self.cfg.controlnet_conditioning_scale,
+            )
         elif self.cfg.control_model == "adapter":
             from tools.adapter_depth import Adapter_Depth
 
@@ -69,7 +72,7 @@ class DepthPrompting:
         if depth_gen:
             self.getDepth(xyz, flag, rgb)
         self.depth = load_image(f"{self.cfg.output_path}/{flag}/depth.png")
-        self.depth.resize((self.cfg.generate_res, self.cfg.generate_res))
+        self.depth = self.depth.resize((self.cfg.generate_res, self.cfg.generate_res))
         if img_gen:
             print(" Image Generation.....")
             self.image = self.depth2Image.generate(

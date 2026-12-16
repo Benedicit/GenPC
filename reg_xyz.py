@@ -1,9 +1,9 @@
+import itertools
 import open3d as o3d
 import numpy as np
 from utils.dataUtils import *
 from copy import deepcopy
 from utils.loss_util import *
-from optim_registration.diff_obj_pose import object_pose_optimization
 from fpsample import fps_sampling
 
 def icp_with_scaling_xyz(source, target, scales, max_correspondence_distance=0.05, init_transform=np.eye(4)):
@@ -106,7 +106,9 @@ def reg(cfg, flag, cd_inv_weight=0.5, diff_init=True, reg_fine_xyz=False):
     if not os.path.exists(f"{path}/{flag}/{flag}_{cfg.generative_model}.glb"):
         # print(f"Path {path}/{flag}/{flag}_{cfg.generative_model}.glb does not exist.")
         raise FileNotFoundError(f"Path {path}/{flag}/{flag}_{cfg.generative_model}.glb does not exist.")
+    diff_transform = np.eye(4)
     if diff_init:
+        from optim_registration.diff_obj_pose import object_pose_optimization
         diff_transform = object_pose_optimization(
             glb_path=f"{path}/{flag}/{flag}_{cfg.generative_model}.glb",
             point_path=f"{path}/{flag}/color_point.ply",
@@ -221,6 +223,84 @@ def reg(cfg, flag, cd_inv_weight=0.5, diff_init=True, reg_fine_xyz=False):
     # o3d.io.write_point_cloud(f"{path}/{flag}/{flag}_all_fused.ply",all_fused_pcd)
     # o3d.visualization.draw_geometries([filtered_target_pcd], window_name="ICP with Scaling Result")
 
+
+
+def axis_aligned_rotations():
+    rotations = []
+    for permutation in itertools.permutations(range(3)):
+        for signs in itertools.product([1, -1], repeat=3):
+            rotation = np.zeros((3, 3))
+            for row, column in enumerate(permutation):
+                rotation[row, column] = signs[row]
+            if np.linalg.det(rotation) > 0:
+                rotations.append(rotation)
+    return rotations
+
+
+def paper_objective(partial, generated, completion_loss, alpha, beta, cd_inv_weight):
+    partial_xyz = torch.tensor(np.asarray(partial.points), dtype=torch.float32).unsqueeze(0).cuda()
+    partial_rgb = torch.tensor(np.asarray(partial.colors), dtype=torch.float32).unsqueeze(0).cuda()
+    generated_xyz = torch.tensor(np.asarray(generated.points), dtype=torch.float32).unsqueeze(0).cuda()
+    generated_rgb = torch.tensor(np.asarray(generated.colors), dtype=torch.float32).unsqueeze(0).cuda()
+
+    squared_to_generated, squared_to_partial, nearest_generated, nearest_partial = completion_loss.chamfer_dist(
+        partial_xyz, generated_xyz
+    )
+    cd_xyz = torch.sqrt(squared_to_generated).mean() + cd_inv_weight * torch.sqrt(squared_to_partial).mean()
+
+    color_error_to_generated = (partial_rgb - generated_rgb[0, nearest_generated[0].long()]).norm(dim=-1).mean()
+    color_error_to_partial = (generated_rgb - partial_rgb[0, nearest_partial[0].long()]).norm(dim=-1).mean()
+    cd_rgb = color_error_to_generated + cd_inv_weight * color_error_to_partial
+    return alpha * cd_xyz + beta * cd_rgb
+
+
+def reg_paper(cfg, flag):
+    path = f"{cfg.output_path}/{flag}"
+
+    partial = o3d.io.read_point_cloud(f"{path}/color_point.ply")
+    if cfg.denoise_partial:
+        partial = remove_noise_from_point_cloud(partial)
+    partial_xyz, center, extent = normalize_numpy(np.asarray(partial.points), range=0.5)
+    partial = numpy2o3d(partial_xyz, np.asarray(partial.colors))
+
+    generated = glb2point(f"{path}/{flag}_{cfg.generative_model}.glb", num_points=163840)
+    generated_xyz, _, _ = normalize_numpy(np.asarray(generated.points), range=0.5)
+    generated = numpy2o3d(generated_xyz, np.asarray(generated.colors))
+
+    rotations = axis_aligned_rotations() if cfg.search_axis_aligned_rotations else [np.eye(3)]
+    completion_loss = Completionloss(loss_func='cd_l1')
+    partial_down = partial.voxel_down_sample(voxel_size=cfg.search_voxel_size)
+    generated_down_base = generated.voxel_down_sample(voxel_size=cfg.search_voxel_size)
+    best_loss = float("inf")
+    best_rotation = None
+    best_transform = None
+    for rotation in rotations:
+        generated_down = numpy2o3d(
+            np.asarray(generated_down_base.points) @ rotation.T, np.asarray(generated_down_base.colors)
+        )
+        for scale in cfg.scale_candidates:
+            icp_result = icp_with_scaling(partial_down, generated_down, scale, max_correspondence_distance=0.075)
+            aligned_partial = deepcopy(partial_down).transform(icp_result.transformation)
+            loss = paper_objective(
+                aligned_partial, generated_down, completion_loss, cfg.alpha_xyz, cfg.beta_rgb, cfg.cd_inv_weight
+            )
+            if loss < best_loss:
+                best_loss = loss
+                best_rotation = rotation
+                best_transform = icp_result.transformation
+    print(f" best objective {best_loss.item():.5f}")
+
+    generated = numpy2o3d(np.asarray(generated.points) @ best_rotation.T, np.asarray(generated.colors))
+    generated.transform(np.linalg.inv(best_transform))
+    missing = remove_close_points(partial, generated, distance_threshold=cfg.adjacency_threshold)
+    fused = partial + missing
+
+    fused_xyz = np.asarray(fused.points)
+    fused_rgb = np.asarray(fused.colors)
+    fused_indices = fps_sampling(fused_xyz, 20000)
+    fused = numpy2o3d(fused_xyz[fused_indices] * extent + center, fused_rgb[fused_indices])
+    fused = remove_noise_from_point_cloud(fused, std_ratio=2.5)
+    o3d.io.write_point_cloud(f"{path}/{flag}_fused.ply", fused)
 
 
 if __name__ == '__main__':

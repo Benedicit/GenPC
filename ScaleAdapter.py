@@ -8,7 +8,8 @@ import open3d as o3d
 from utils.dataUtils import *
 import warnings
 import io
-from reg_xyz import reg
+import sys
+from reg_xyz import reg, reg_paper
 
 warnings.filterwarnings("ignore")
 
@@ -18,12 +19,13 @@ class ScaleAdapter():
         self.cfg = cfg
         self.device = cfg.device
         if self.cfg.rembg_model == 'rembg':
-            from rembg import remove
-            self.rembg = remove
+            from tools.rembg_default import rembg_pred
+            self.rembg = rembg_pred
         elif self.cfg.rembg_model == 'RMBG':
             from tools.RMBG import RMBG_pred
             self.rembg = RMBG_pred
         if self.cfg.generative_model == "instantmesh":
+            sys.path.insert(0, self.cfg.instantmesh_root)
             from tools.instantmesh import instantmesh
             self.generative = instantmesh
         elif self.cfg.generative_model == 'trellis':
@@ -54,10 +56,10 @@ class ScaleAdapter():
         img = img.transpose(Image.FLIP_TOP_BOTTOM)
         img = transforms.ToTensor()(img).to(self.device)
         img_np = img.detach().cpu().numpy()
-        point_pixel = point_uv * 1024  # [piont_num,2]
+        point_pixel = point_uv * img.shape[-1]  # [piont_num,2]
         point_pixel = point_pixel.long()
         point_pixel = torch.cat((point_pixel[:, 1].unsqueeze(-1), point_pixel[:, 0].unsqueeze(-1)), dim=-1)
-        point_pixel = point_pixel.clip(0, 1024 - 1)
+        point_pixel = point_pixel.clip(0, img.shape[-1] - 1)
         colors = np.zeros_like(xyz.detach().cpu().numpy())
         for i, (x, y) in enumerate(point_pixel.detach().cpu().numpy()):
             colors[i] = img_np[:, x, y]
@@ -69,6 +71,9 @@ class ScaleAdapter():
         self.generative(self.cfg, flag, img)
 
     def scaleReg(self, flag):
+        if self.cfg.registration == 'paper':
+            reg_paper(self.cfg, flag)
+            return
         reg(self.cfg, flag, cd_inv_weight=0.5, diff_init=True, reg_fine_xyz=True)
         
 
