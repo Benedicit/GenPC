@@ -5,6 +5,7 @@ from utils.dataUtils import *
 from copy import deepcopy
 from utils.loss_util import *
 from fpsample import fps_sampling
+from utils.redwood_frame import canonical_rotation
 
 def icp_with_scaling_xyz(source, target, scales, max_correspondence_distance=0.05, init_transform=np.eye(4)):
     reg_p2p = o3d.pipelines.registration.TransformationEstimationPointToPoint()
@@ -237,6 +238,13 @@ def axis_aligned_rotations():
     return rotations
 
 
+def viewpoint_yaw_rotation(viewpoint):
+    horizontal_norm = np.hypot(viewpoint[0], viewpoint[2])
+    cosine = -viewpoint[0] / horizontal_norm
+    sine = viewpoint[2] / horizontal_norm
+    return np.array([[cosine, 0, sine], [0, 1, 0], [-sine, 0, cosine]])
+
+
 def paper_objective(partial, generated, completion_loss, alpha, beta, cd_inv_weight):
     partial_xyz = torch.tensor(np.asarray(partial.points), dtype=torch.float32).unsqueeze(0).cuda()
     partial_rgb = torch.tensor(np.asarray(partial.colors), dtype=torch.float32).unsqueeze(0).cuda()
@@ -257,7 +265,11 @@ def paper_objective(partial, generated, completion_loss, alpha, beta, cd_inv_wei
 def reg_paper(cfg, flag):
     path = f"{cfg.output_path}/{flag}"
 
+    level_rotation = canonical_rotation(cfg, flag)
+    viewpoint = level_rotation @ np.load(f"{path}/viewpoint.npy")
+
     partial = o3d.io.read_point_cloud(f"{path}/color_point.ply")
+    partial = numpy2o3d(np.asarray(partial.points) @ level_rotation.T, np.asarray(partial.colors))
     if cfg.denoise_partial:
         partial = remove_noise_from_point_cloud(partial)
     partial_xyz, center, extent = normalize_numpy(np.asarray(partial.points), range=0.5)
@@ -267,7 +279,10 @@ def reg_paper(cfg, flag):
     generated_xyz, _, _ = normalize_numpy(np.asarray(generated.points), range=0.5)
     generated = numpy2o3d(generated_xyz, np.asarray(generated.colors))
 
-    rotations = axis_aligned_rotations() if cfg.search_axis_aligned_rotations else [np.eye(3)]
+    if cfg.pose_init == 'viewpoint':
+        rotations = [viewpoint_yaw_rotation(viewpoint)]
+    else:
+        rotations = axis_aligned_rotations()
     completion_loss = Completionloss(loss_func='cd_l1')
     partial_down = partial.voxel_down_sample(voxel_size=cfg.search_voxel_size)
     generated_down_base = generated.voxel_down_sample(voxel_size=cfg.search_voxel_size)
@@ -298,7 +313,7 @@ def reg_paper(cfg, flag):
     fused_xyz = np.asarray(fused.points)
     fused_rgb = np.asarray(fused.colors)
     fused_indices = fps_sampling(fused_xyz, 20000)
-    fused = numpy2o3d(fused_xyz[fused_indices] * extent + center, fused_rgb[fused_indices])
+    fused = numpy2o3d((fused_xyz[fused_indices] * extent + center) @ level_rotation, fused_rgb[fused_indices])
     fused = remove_noise_from_point_cloud(fused, std_ratio=2.5)
     o3d.io.write_point_cloud(f"{path}/{flag}_fused.ply", fused)
 
