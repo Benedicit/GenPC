@@ -315,12 +315,31 @@ def register_paper(cfg, flag, sample_seed=None):
     return partial, missing, frame
 
 
+def to_input_frame(points, frame):
+    return (points * frame['extent'] + frame['center']) @ frame['level_rotation']
+
+
+def completion_indices(points, frame, start_index=None):
+    """The points the released post-processing keeps: FPS to 20000 points (from a random start unless one is given),
+    then statistical outlier removal in the input frame."""
+    sampled = fps_sampling(points, 20000, start_idx=start_index)
+    _, kept = numpy2o3d(to_input_frame(points[sampled], frame)).remove_statistical_outlier(nb_neighbors=20, std_ratio=2.5)
+    return sampled[kept]
+
+
 def completion_in_input_frame(points, colors, frame, start_index=None):
-    """The released post-processing: FPS to 20000 points (from a random start unless one is given), back to the
-    input frame, statistical outlier removal."""
-    indices = fps_sampling(points, 20000, start_idx=start_index)
-    points = (points[indices] * frame['extent'] + frame['center']) @ frame['level_rotation']
-    return remove_noise_from_point_cloud(numpy2o3d(points, colors[indices]), std_ratio=2.5)
+    indices = completion_indices(points, frame, start_index)
+    return numpy2o3d(to_input_frame(points[indices], frame), colors[indices])
+
+
+def completion_split(partial_points, partial_colors, missing_points, missing_colors, frame):
+    """The points of the released completion (FPS from index 0), split into those of the partial and the missing ones."""
+    points = np.concatenate([partial_points, missing_points])
+    colors = np.concatenate([partial_colors, missing_colors])
+    kept = completion_indices(points, frame, start_index=0)
+    from_partial = kept[kept < len(partial_points)]
+    from_missing = kept[kept >= len(partial_points)]
+    return points[from_partial], colors[from_partial], points[from_missing], colors[from_missing]
 
 
 def reg_paper(cfg, flag):

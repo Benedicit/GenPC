@@ -111,7 +111,7 @@ def complete_shapes(cfg, flags, timings):
 def refine_shapes(cfg, flags):
     from torchvision.utils import save_image
     from refining import Refiner
-    from reg_xyz import completion_in_input_frame, register_paper
+    from reg_xyz import completion_in_input_frame, completion_split, register_paper, to_input_frame
 
     refiner = Refiner(cfg)
     for flag in flags:
@@ -122,6 +122,9 @@ def refine_shapes(cfg, flags):
         partial, missing, frame = register_paper(cfg, flag, sample_seed=cfg.seed)
         partial_points, partial_colors = np.asarray(partial.points), np.asarray(partial.colors)
         missing_points, missing_colors = np.asarray(missing.points), np.asarray(missing.colors)
+        if cfg.refine_completion_points:
+            partial_points, partial_colors, missing_points, missing_colors = completion_split(
+                partial_points, partial_colors, missing_points, missing_colors, frame)
         registration_time = time.time() - start
 
         refined_points, refined_colors, reference_image = refiner.refine(
@@ -134,7 +137,10 @@ def refine_shapes(cfg, flags):
         timings = {'registration': registration_time, 'refining': time.time() - start - registration_time}
         for name, (points, colors) in completions.items():
             completion_name = f"{name}{cfg.refine_tag}"
-            completion = completion_in_input_frame(points, colors, frame, start_index=0)
+            if cfg.refine_completion_points:
+                completion = numpy2o3d(to_input_frame(points, frame), colors)
+            else:
+                completion = completion_in_input_frame(points, colors, frame, start_index=0)
             o3d.io.write_point_cloud(f"{cfg.output_path}/{flag}/{flag}_{completion_name}.ply", completion)
             results = metric(cfg, flag, completion_name)
             print(f"{getCategory(flag)} {name}: {results}")

@@ -59,8 +59,9 @@ refine_color_lr: 0.005
 refine_train_opacity_and_scale: False # Supp. Table 1 also lists opacity and scaling rates; the main text fixes both
 refine_opacity_scale_lr: 0.005
 refine_image_weight: 10000 # w1, not given in the paper
-refine_depth_weight: 10000 # w2, not given in the paper
+refine_depth_weight: 100000 # w2, not given in the paper
 refine_elevation_range: [-30, 30]
+refine_completion_points: True # refine the 20000 points Ours* outputs (P_all of ablation F) instead of all registered points
 refine_tag: '' # suffix of the refined outputs, to keep several settings side by side
 zero123_model: 'ashawkey/zero123-xl-diffusers'
 zero123_guidance_scale: 5
