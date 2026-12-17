@@ -6,7 +6,7 @@ metric_points: 16384
 seed: 42
 save: True
 dataset: "redwood"
-level_redwood: True # flip and level the partial for aligning the generated shape (not for the generation)
+level_redwood: True # flip and level the partial (floor support of the partial only) for aligning the generated shape, not for the generation
 device: "cuda"
 
 # Depth Prompting

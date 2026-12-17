@@ -38,9 +38,7 @@ def canonical_rotation(cfg, flag):
     rotation_path = f"{cfg.output_path}/{flag}/canonical_rotation.npy"
     if not os.path.exists(rotation_path):
         partial_points, _ = load_xyz(f"{cfg.data_path}/{flag}.ply")
-        complete_points, _ = load_xyz(f"{cfg.data_path}/GT/{flag}.ply")
-        floor_points = np.concatenate([partial_points[::5], complete_points[::3]])
-        rotation, pitch_degrees = estimate_canonical_rotation(floor_points)
+        rotation, pitch_degrees = estimate_canonical_rotation(partial_points)
         print(f"{flag}: estimated pitch {pitch_degrees} degrees")
         np.save(rotation_path, rotation)
     return np.load(rotation_path)
