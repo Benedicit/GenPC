@@ -262,7 +262,9 @@ def paper_objective(partial, generated, completion_loss, alpha, beta, cd_inv_wei
     return alpha * cd_xyz + beta * cd_rgb
 
 
-def reg_paper(cfg, flag):
+def register_paper(cfg, flag, sample_seed=None):
+    """The coloured partial and the generated points it misses, in the levelled frame normalised to [-0.5, 0.5],
+    with that frame and the scan direction in it. The released pipeline samples the generated mesh unseeded."""
     path = f"{cfg.output_path}/{flag}"
 
     level_rotation = canonical_rotation(cfg, flag)
@@ -275,7 +277,7 @@ def reg_paper(cfg, flag):
     partial_xyz, center, extent = normalize_numpy(np.asarray(partial.points), range=0.5)
     partial = numpy2o3d(partial_xyz, np.asarray(partial.colors))
 
-    generated = glb2point(f"{path}/{flag}_{cfg.generative_model}.glb", num_points=163840)
+    generated = glb2point(f"{path}/{flag}_{cfg.generative_model}.glb", num_points=163840, seed=sample_seed)
     generated_xyz, _, _ = normalize_numpy(np.asarray(generated.points), range=0.5)
     generated = numpy2o3d(generated_xyz, np.asarray(generated.colors))
 
@@ -308,14 +310,24 @@ def reg_paper(cfg, flag):
     generated = numpy2o3d(np.asarray(generated.points) @ best_rotation.T, np.asarray(generated.colors))
     generated.transform(np.linalg.inv(best_transform))
     missing = remove_close_points(partial, generated, distance_threshold=cfg.adjacency_threshold)
-    fused = partial + missing
+    frame = {'level_rotation': level_rotation, 'center': center, 'extent': extent,
+             'scan_direction': viewpoint / np.linalg.norm(viewpoint)}
+    return partial, missing, frame
 
-    fused_xyz = np.asarray(fused.points)
-    fused_rgb = np.asarray(fused.colors)
-    fused_indices = fps_sampling(fused_xyz, 20000)
-    fused = numpy2o3d((fused_xyz[fused_indices] * extent + center) @ level_rotation, fused_rgb[fused_indices])
-    fused = remove_noise_from_point_cloud(fused, std_ratio=2.5)
-    o3d.io.write_point_cloud(f"{path}/{flag}_fused.ply", fused)
+
+def completion_in_input_frame(points, colors, frame, start_index=None):
+    """The released post-processing: FPS to 20000 points (from a random start unless one is given), back to the
+    input frame, statistical outlier removal."""
+    indices = fps_sampling(points, 20000, start_idx=start_index)
+    points = (points[indices] * frame['extent'] + frame['center']) @ frame['level_rotation']
+    return remove_noise_from_point_cloud(numpy2o3d(points, colors[indices]), std_ratio=2.5)
+
+
+def reg_paper(cfg, flag):
+    partial, missing, frame = register_paper(cfg, flag)
+    fused = partial + missing
+    completion = completion_in_input_frame(np.asarray(fused.points), np.asarray(fused.colors), frame)
+    o3d.io.write_point_cloud(f"{cfg.output_path}/{flag}/{flag}_fused.ply", completion)
 
 
 if __name__ == '__main__':

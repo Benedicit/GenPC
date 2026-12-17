@@ -7,8 +7,6 @@ import yaml
 import torch
 from munch import Munch
 from utils.dataUtils import *
-from DepthPrompting import DepthPrompting
-from ScaleAdapter import *
 from utils.loss_util import Completionloss
 from fpsample import fps_sampling
 
@@ -38,9 +36,9 @@ def sample_to_tensor(points, num_points):
     return torch.from_numpy(points[indices]).unsqueeze(0).float().cuda()
 
 
-def metric(cfg, flag):
+def metric(cfg, flag, completion_name='fused'):
     gt_points = np.asarray(o3d.io.read_point_cloud(f"{cfg.data_path}/GT/{flag}.ply").points).astype(np.float32)
-    pred_points = np.asarray(o3d.io.read_point_cloud(f"{cfg.output_path}/{flag}/{flag}_fused.ply").points).astype(np.float32)
+    pred_points = np.asarray(o3d.io.read_point_cloud(f"{cfg.output_path}/{flag}/{flag}_{completion_name}.ply").points).astype(np.float32)
     normalized_gt, normalized_pred = normalize_with_ground_truth(gt_points, pred_points)
 
     completion_cd = Completionloss(loss_func='cd_l1')
@@ -67,6 +65,8 @@ def load_partial(cfg, flag):
 
 
 def generate_images(cfg, flags, timings):
+    from DepthPrompting import DepthPrompting
+
     start = time.time()
     dp = DepthPrompting(cfg)
     timings['load_image_models'] = time.time() - start
@@ -83,6 +83,8 @@ def generate_images(cfg, flags, timings):
 
 
 def complete_shapes(cfg, flags, timings):
+    from ScaleAdapter import ScaleAdapter
+
     start = time.time()
     sa = ScaleAdapter(cfg)
     timings['load_shape_models'] = time.time() - start
@@ -106,6 +108,41 @@ def complete_shapes(cfg, flags, timings):
     return results
 
 
+def refine_shapes(cfg, flags):
+    from torchvision.utils import save_image
+    from refining import Refiner
+    from reg_xyz import completion_in_input_frame, register_paper
+
+    refiner = Refiner(cfg)
+    for flag in flags:
+        print(f'Refining {flag}...')
+        start = time.time()
+        np.random.seed(cfg.seed)
+        torch.manual_seed(cfg.seed)
+        partial, missing, frame = register_paper(cfg, flag, sample_seed=cfg.seed)
+        partial_points, partial_colors = np.asarray(partial.points), np.asarray(partial.colors)
+        missing_points, missing_colors = np.asarray(missing.points), np.asarray(missing.colors)
+        registration_time = time.time() - start
+
+        refined_points, refined_colors, reference_image = refiner.refine(
+            partial_points, partial_colors, missing_points, missing_colors, frame['scan_direction'])
+        save_image(reference_image, f"{cfg.output_path}/{flag}/refine_reference{cfg.refine_tag}.png")
+        completions = {
+            'unrefined': (np.concatenate([partial_points, missing_points]), np.concatenate([partial_colors, missing_colors])),
+            'refined': (np.concatenate([partial_points, refined_points]), np.concatenate([partial_colors, refined_colors])),
+        }
+        timings = {'registration': registration_time, 'refining': time.time() - start - registration_time}
+        for name, (points, colors) in completions.items():
+            completion_name = f"{name}{cfg.refine_tag}"
+            completion = completion_in_input_frame(points, colors, frame, start_index=0)
+            o3d.io.write_point_cloud(f"{cfg.output_path}/{flag}/{flag}_{completion_name}.ply", completion)
+            results = metric(cfg, flag, completion_name)
+            print(f"{getCategory(flag)} {name}: {results}")
+            with open(object_metrics_path(cfg, flag, completion_name), 'w') as metrics_file:
+                json.dump({'metrics': results, 'timings': timings}, metrics_file, indent=2)
+        free_gpu_memory()
+
+
 def summarize(results, flags):
     for name in ['raw', 'normalized', 'independent']:
         print(f"\n=== {name} coordinates (x100) ===")
@@ -116,14 +153,20 @@ def summarize(results, flags):
         print(f"average: CD {average_cd:.3f}, EMD {average_emd:.3f}")
 
 
-def object_metrics_path(cfg, flag):
-    return f"{cfg.output_path}/{flag}/metrics.json"
+def object_metrics_path(cfg, flag, completion_name='fused'):
+    if completion_name == 'fused':
+        return f"{cfg.output_path}/{flag}/metrics.json"
+    return f"{cfg.output_path}/{flag}/metrics_{completion_name}.json"
 
 
 def main(cfg, flags, stage):
-    flags = [flag for flag in flags if not os.path.exists(object_metrics_path(cfg, flag))]
+    completion_name = f"refined{cfg.refine_tag}" if stage == 'refine' else 'fused'
+    flags = [flag for flag in flags if not os.path.exists(object_metrics_path(cfg, flag, completion_name))]
     if not flags:
         print("All objects already have metrics.")
+        return
+    if stage == 'refine':
+        refine_shapes(cfg, flags)
         return
 
     timings = {}
@@ -142,9 +185,10 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--config', default='./configs/config_paper.yaml')
     parser.add_argument('--flags', nargs='+', default=None)
-    parser.add_argument('--stage', choices=['all', 'image', 'complete'], default='all')
+    parser.add_argument('--stage', choices=['all', 'image', 'complete', 'refine'], default='all')
     parser.add_argument('--seed', type=int, default=None)
     parser.add_argument('--output_path', default=None)
+    parser.add_argument('--override', nargs='*', default=[], help='config entries as key=value, values parsed as YAML')
     args = parser.parse_args()
 
     with open(args.config, "r") as config_file:
@@ -153,4 +197,7 @@ if __name__ == '__main__':
         cfg.seed = args.seed
     if args.output_path is not None:
         cfg.output_path = args.output_path
+    for entry in args.override:
+        key, value = entry.split('=', 1)
+        cfg[key] = yaml.safe_load(value)
     main(cfg, args.flags or cfg.flags, args.stage)

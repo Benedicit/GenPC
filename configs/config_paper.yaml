@@ -49,3 +49,19 @@ search_voxel_size: 0.03
 adjacency_threshold: 0.0001
 denoise_partial: True
 pose_init: axis_search # [axis_search, viewpoint]
+
+# Refining (paper Sec. 3.2.2, Supp. A; choices the paper leaves open follow DreamGaussian)
+refine_iterations: 100
+refine_batch_size: 12
+refine_resolution: 256
+refine_position_lr: [0.001, 0.0003]
+refine_color_lr: 0.005
+refine_train_opacity_and_scale: False # Supp. Table 1 also lists opacity and scaling rates; the main text fixes both
+refine_opacity_scale_lr: 0.005
+refine_image_weight: 10000 # w1, not given in the paper
+refine_depth_weight: 10000 # w2, not given in the paper
+refine_elevation_range: [-30, 30]
+refine_tag: '' # suffix of the refined outputs, to keep several settings side by side
+zero123_model: 'ashawkey/zero123-xl-diffusers'
+zero123_guidance_scale: 5
+dreamgaussian_root: '../dreamgaussian'

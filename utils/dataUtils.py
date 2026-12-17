@@ -214,7 +214,7 @@ def glb2ply(glb_path, ply_path=None):
         print(f"Exported {glb_path} to {ply_path}")
     return mesh
 
-def glb2point(glb_path, down_sample=None, num_points=16384):
+def glb2point(glb_path, down_sample=None, num_points=16384, seed=None):
     mesh = trimesh.load(glb_path, file_type='glb')
     if isinstance(mesh, trimesh.Scene):
         mesh = mesh.dump(concatenate=True)
@@ -222,7 +222,7 @@ def glb2point(glb_path, down_sample=None, num_points=16384):
     if isinstance(mesh.visual, trimesh.visual.TextureVisuals):
         mesh.visual = mesh.visual.to_color()
     # Sample points from the mesh surface, 带颜色
-    pts, face_idx = mesh.sample(num_points, return_index=True)
+    pts, face_idx = mesh.sample(num_points, return_index=True, seed=seed)
 
     # 获取顶点颜色
     if hasattr(mesh.visual, 'vertex_colors') and mesh.visual.vertex_colors is not None:
