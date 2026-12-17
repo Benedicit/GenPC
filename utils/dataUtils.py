@@ -609,6 +609,9 @@ def getCategory(flag:str):
         "07136": "sofa",
         "07306": "trash can",
         "09639": "swivel chair",
+        "01373": "table",
+        "07089": "motorcycle",
+        "09868": "bicycle",
     }
     return kv[flag]
 

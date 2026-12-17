@@ -1,6 +1,7 @@
 import argparse
 import gc
 import json
+import os
 import time
 import yaml
 import torch
@@ -96,6 +97,8 @@ def complete_shapes(cfg, flags, timings):
 
         results[flag] = metric(cfg, flag)
         print(f"{getCategory(flag)}: {results[flag]}")
+        with open(object_metrics_path(cfg, flag), 'w') as metrics_file:
+            json.dump({'metrics': results[flag], 'timings': timings[flag]}, metrics_file, indent=2)
         free_gpu_memory()
 
     del sa
@@ -113,7 +116,16 @@ def summarize(results, flags):
         print(f"average: CD {average_cd:.3f}, EMD {average_emd:.3f}")
 
 
+def object_metrics_path(cfg, flag):
+    return f"{cfg.output_path}/{flag}/metrics.json"
+
+
 def main(cfg, flags, stage):
+    flags = [flag for flag in flags if not os.path.exists(object_metrics_path(cfg, flag))]
+    if not flags:
+        print("All objects already have metrics.")
+        return
+
     timings = {}
     if stage in ['all', 'image']:
         generate_images(cfg, flags, timings)
@@ -131,8 +143,14 @@ if __name__ == '__main__':
     parser.add_argument('--config', default='./configs/config_paper.yaml')
     parser.add_argument('--flags', nargs='+', default=None)
     parser.add_argument('--stage', choices=['all', 'image', 'complete'], default='all')
+    parser.add_argument('--seed', type=int, default=None)
+    parser.add_argument('--output_path', default=None)
     args = parser.parse_args()
 
     with open(args.config, "r") as config_file:
         cfg = Munch.fromDict(yaml.safe_load(config_file))
+    if args.seed is not None:
+        cfg.seed = args.seed
+    if args.output_path is not None:
+        cfg.output_path = args.output_path
     main(cfg, args.flags or cfg.flags, args.stage)
