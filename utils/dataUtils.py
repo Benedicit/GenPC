@@ -597,7 +597,22 @@ def getID(flag:str):
     }
     return kv[flag]
 
+PCN_CATEGORIES = {
+    "02691156": "airplane",
+    "02933112": "cabinet",
+    "02958343": "car",
+    "03001627": "chair",
+    "03636649": "lamp",
+    "04256520": "sofa",
+    "04379243": "table",
+    "04530566": "watercraft",
+}
+
+
 def getCategory(flag:str):
+    synset = flag.split("_")[0]
+    if synset in PCN_CATEGORIES:
+        return PCN_CATEGORIES[synset]
     kv = {
         "01184": "Wheelie Bin",
         "05117": "chair",
