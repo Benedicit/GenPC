@@ -21,6 +21,7 @@ camera_distribution: fibonacci_sphere
 cam_res: 256
 view_num: 2048
 camera_base: 'kaolin'
+viewpoint: 'select' # 'select': the released search for the camera that sees the most points; 'scan': the scan's camera, from scan_direction.npy in the object's output folder
 
 # inpaint
 res: 256

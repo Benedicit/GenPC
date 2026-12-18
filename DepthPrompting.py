@@ -140,12 +140,25 @@ class DepthPrompting:
 
         return best_view_idx
 
+    def scan_camera(self, flag):
+        """The camera of the scan, from the direction in scan_direction.npy, set up like GenPC's own cameras."""
+        direction = np.load(f"{self.cfg.output_path}/{flag}/scan_direction.npy")
+        eye = self.cfg.distance * direction / np.linalg.norm(direction)
+        at = np.array([0.0, 0.0, 0.0])
+        camera = kal.render.camera.Camera.from_args(
+            eye=eye, at=at, up=calculate_up_vector(eye, at), fov=math.pi * self.cfg.fovy / 180,
+            width=self.cfg.cam_res, height=self.cfg.cam_res, device=self.device,
+        )
+        return eye, camera
+
     def getDepth(self, xyz, flag, rgb):
         with torch.no_grad():
-            best_view_idx = self.viewpoint_select(xyz)
-            
-            self.view = self.viewpoints[best_view_idx]
-            self.cam = self.cameras[best_view_idx]
+            if self.cfg.get('viewpoint') == 'scan':
+                self.view, self.cam = self.scan_camera(flag)
+            else:
+                best_view_idx = self.viewpoint_select(xyz)
+                self.view = self.viewpoints[best_view_idx]
+                self.cam = self.cameras[best_view_idx]
 
             # 渲染选中的视角
             point_uvs, point_depths, _ = self.getUvs([self.cam], xyz, rescale=self.cfg.rescale, padding=self.cfg.padding)
