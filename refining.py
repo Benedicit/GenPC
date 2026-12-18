@@ -16,7 +16,6 @@ from scipy.spatial import cKDTree
 from tools.zero123_guidance import Zero123Guidance
 
 SH_C0 = 0.28209479177387814
-UP = np.array([0.0, 1.0, 0.0])
 Y_DOWN_TO_Y_UP = np.diag([1.0, -1.0, -1.0])
 OPACITY_LOGIT_NEAR_ONE = 6.9
 PARTIAL_ALPHA_THRESHOLD = 0.5
@@ -39,8 +38,8 @@ def orbit_position(elevation_degrees, azimuth_degrees, radius):
 def view_matrix(eye):
     """World-to-camera matrix (OpenCV axes: x right, y down, z forward) of a camera at eye looking at the origin."""
     forward = -eye / np.linalg.norm(eye)
-    right = np.cross(forward, UP)
-    right /= np.linalg.norm(right)
+    azimuth = np.arctan2(eye[0], eye[2])
+    right = np.array([np.cos(azimuth), 0.0, -np.sin(azimuth)])
     down = np.cross(forward, right)
     rotation = np.stack([right, down, forward])
     view = np.eye(4)
