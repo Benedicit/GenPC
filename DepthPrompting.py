@@ -89,7 +89,7 @@ class DepthPrompting:
             best_view_idx = 1
         else:
             xyz_fps_idx = fpsample.fps_sampling(
-                xyz.cpu().numpy(), self.cfg.downsample_num
+                xyz.cpu().numpy(), min(self.cfg.downsample_num, len(xyz))
             ).astype(np.int64)
             xyz_fps_idx = torch.from_numpy(xyz_fps_idx).long().to(xyz.device)
             xyz_fps = xyz[xyz_fps_idx]
